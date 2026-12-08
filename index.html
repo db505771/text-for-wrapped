@@ -1,0 +1,531 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Fatty Family Animations</title>
+
+<style>
+:root {
+  --color1: #FFFFFF;
+  --color2: #FFFFFF;
+  --color3: #AAAAAA;
+  --color4: #666666;
+
+  --gradient1: linear-gradient(
+    90deg,
+    var(--color1) 0%,
+    var(--color2) 100%
+  );
+
+  --gradient2: linear-gradient(
+    90deg,
+    var(--color3) 0%,
+    var(--color4) 100%
+  );
+
+  --font1: system-ui;
+  --font2: sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#container {
+  width: 100%;
+  padding: 4px;
+  text-align: center;
+}
+
+#animated {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+
+  color: var(--color1);
+  background: var(--gradient1);
+
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+
+  font-family: var(--font1), sans-serif;
+
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* ANIMATED NUMBERS */
+
+#animated.number {
+  font-size: clamp(32px, 18vw, 100px);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -2px;
+
+  visibility: visible;
+
+  animation: numberReveal 1s
+    cubic-bezier(.16,1,.3,1) both;
+}
+
+/* MAIN HEADING */
+
+#animated.heading {
+  font-size: clamp(20px, 7vw, 40px);
+  font-weight: 700;
+  line-height: 1.2;
+
+  visibility: visible;
+
+  animation: textReveal 1.8s
+    cubic-bezier(.16,1,.3,1) both;
+}
+
+/* DELAYED SUBTITLE */
+
+#animated.subtitle {
+  font-size: clamp(12px, 4vw, 20px);
+  font-weight: 400;
+  line-height: 1.4;
+
+  color: var(--color3);
+  background: var(--gradient2);
+
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+
+  font-family: var(--font2), sans-serif;
+}
+
+/* Subtitle only becomes visible after delay */
+
+#animated.subtitle.show {
+  visibility: visible;
+
+  animation: textReveal 1.2s
+    cubic-bezier(.16,1,.3,1) both;
+}
+
+/* ANIMATIONS */
+
+@keyframes numberReveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(.85);
+    filter: blur(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes textReveal {
+  from {
+    opacity: 0;
+    transform: translateY(15px);
+    filter: blur(5px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #animated.number,
+  #animated.heading,
+  #animated.subtitle.show {
+    animation: none !important;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    filter: none;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div id="container">
+  <span id="animated"></span>
+</div>
+
+<script>
+
+/* ==============================
+   CONFIGURATION
+============================== */
+
+const MAIN_DURATION = 1800;
+const SUBTITLE_DELAY = MAIN_DURATION;
+
+const element = document.getElementById("animated");
+const root = document.documentElement;
+
+const reducedMotion = matchMedia(
+  "(prefers-reduced-motion: reduce)"
+).matches;
+
+let animationFrame = null;
+let subtitleTimer = null;
+
+/* ==============================
+   URL PARSER
+============================== */
+
+function decode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function parseURL() {
+
+  let path = location.pathname
+    .replace(/^\/+|\/+$/g, "");
+
+  // Support index.html hosting
+  path = path.replace(/^index\.html\/?/i, "");
+
+  let hash = location.hash
+    .replace(/^#\/?/, "");
+
+  let combined = path;
+
+  if (hash) {
+    combined += (combined ? "/" : "") + hash;
+  }
+
+  const parts = combined
+    .split("/")
+    .map(decode);
+
+  const rawContent = parts[0] || "";
+
+  let mode = "heading";
+  let content = rawContent;
+
+  // Underscore means subtitle
+  if (rawContent.startsWith("_")) {
+
+    mode = "subtitle";
+    content = rawContent.slice(1);
+
+  // Automatically detect numbers
+  } else if (
+    /^[+-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+)$/
+      .test(rawContent.trim())
+  ) {
+
+    mode = "number";
+  }
+
+  return {
+    mode,
+    content,
+
+    colors: [
+      parts[1],
+      parts[2],
+      parts[3],
+      parts[4]
+    ],
+
+    fonts: [
+      parts[5],
+      parts[6]
+    ]
+  };
+}
+
+/* ==============================
+   URL COLORS
+============================== */
+
+function validColor(value, fallback) {
+
+  if (!value) return fallback;
+
+  const clean = value
+    .replace(/^#/, "")
+    .trim();
+
+  if (/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(clean)) {
+    return "#" + clean;
+  }
+
+  return fallback;
+}
+
+function applyColors(colors) {
+
+  const defaults = [
+    "#FFFFFF",
+    "#FFFFFF",
+    "#AAAAAA",
+    "#666666"
+  ];
+
+  defaults.forEach((fallback, index) => {
+
+    const color = validColor(
+      colors[index],
+      fallback
+    );
+
+    root.style.setProperty(
+      "--color" + (index + 1),
+      color
+    );
+  });
+}
+
+/* ==============================
+   URL FONTS
+============================== */
+
+const genericFonts = [
+  "system-ui",
+  "sans-serif",
+  "serif",
+  "monospace",
+  "cursive",
+  "fantasy"
+];
+
+const standardFonts = [
+  ...genericFonts,
+  "Arial",
+  "Helvetica",
+  "Georgia",
+  "Verdana",
+  "Times New Roman"
+];
+
+const loadedFonts = new Set();
+
+function applyFonts(fonts) {
+
+  const defaults = [
+    "system-ui",
+    "sans-serif"
+  ];
+
+  defaults.forEach((fallback, index) => {
+
+    let font = fonts[index] || fallback;
+
+    font = font
+      .replace(/_/g, " ")
+      .trim();
+
+    if (!/^[a-zA-Z0-9 -]+$/.test(font)) {
+      font = fallback;
+    }
+
+    root.style.setProperty(
+      "--font" + (index + 1),
+
+      genericFonts.includes(font)
+        ? font
+        : `"${font}"`
+    );
+
+    if (
+      !standardFonts.includes(font) &&
+      !loadedFonts.has(font)
+    ) {
+
+      const link = document.createElement("link");
+
+      link.rel = "stylesheet";
+
+      link.href =
+        "https://fonts.googleapis.com/css2?family=" +
+        encodeURIComponent(font).replace(/%20/g, "+") +
+        ":wght@300;400;500;600;700;800;900&display=swap";
+
+      document.head.appendChild(link);
+
+      loadedFonts.add(font);
+    }
+  });
+}
+
+/* ==============================
+   NUMBER ANIMATION
+============================== */
+
+function animateNumber(text) {
+
+  const raw = text
+    .replace(/,/g, "")
+    .trim();
+
+  const target = Number(raw);
+
+  if (!Number.isFinite(target)) {
+    element.textContent = text;
+    return;
+  }
+
+  const decimals = raw.includes(".")
+    ? Math.min(raw.split(".")[1].length, 20)
+    : 0;
+
+  function format(number) {
+
+    return number.toLocaleString(
+      "en-US",
+      {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      }
+    );
+  }
+
+  if (reducedMotion) {
+
+    element.textContent = format(target);
+    return;
+  }
+
+  element.textContent = format(0);
+
+  const start = performance.now();
+
+  function update(timestamp) {
+
+    const progress = Math.min(
+      (timestamp - start) / MAIN_DURATION,
+      1
+    );
+
+    const eased =
+      1 - Math.pow(1 - progress, 4);
+
+    element.textContent = format(
+      target * eased
+    );
+
+    if (progress < 1) {
+
+      animationFrame =
+        requestAnimationFrame(update);
+
+    } else {
+
+      element.textContent = format(target);
+    }
+  }
+
+  animationFrame =
+    requestAnimationFrame(update);
+}
+
+/* ==============================
+   MAIN HEADING ANIMATION
+============================== */
+
+function animateHeading(text) {
+
+  element.textContent = text;
+
+  element.className = "heading";
+}
+
+/* ==============================
+   SUBTITLE ANIMATION
+============================== */
+
+function animateSubtitle(text) {
+
+  element.textContent = text;
+
+  element.className = "subtitle";
+
+  // Completely invisible until the
+  // main animation duration has ended.
+
+  subtitleTimer = setTimeout(() => {
+
+    element.classList.add("show");
+
+  }, reducedMotion ? 0 : SUBTITLE_DELAY);
+}
+
+/* ==============================
+   START
+============================== */
+
+function start() {
+
+  cancelAnimationFrame(animationFrame);
+  clearTimeout(subtitleTimer);
+
+  element.className = "";
+  element.textContent = "";
+
+  const config = parseURL();
+
+  applyColors(config.colors);
+  applyFonts(config.fonts);
+
+  // Reset CSS animations
+  void element.offsetWidth;
+
+  if (config.mode === "number") {
+
+    element.className = "number";
+
+    animateNumber(config.content);
+
+  } else if (config.mode === "subtitle") {
+
+    animateSubtitle(config.content);
+
+  } else {
+
+    animateHeading(config.content);
+  }
+}
+
+start();
+
+window.addEventListener(
+  "hashchange",
+  start
+);
+
+</script>
+
+</body>
+</html>
